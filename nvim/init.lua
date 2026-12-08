@@ -862,14 +862,6 @@ MiniMisc.safely("now", function()
 		"https://github.com/nvimdev/visualizer.nvim",
 		"https://github.com/231tr0n/leetcode-ui.nvim",
 	})
-	vim.api.nvim_create_autocmd("User", {
-		pattern = "TSUpdate",
-		callback = function()
-			local go = require("nvim-treesitter.parsers").go
-			go.install_info.url = "https://github.com/alienvspredator/tree-sitter-go"
-			go.install_info.revision = nil
-		end,
-	})
 	require("nvim-treesitter").install({
 		"bash",
 		"c",
