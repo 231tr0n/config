@@ -31,7 +31,8 @@ if status is-interactive
         mv -n $argv
     end
     function fzfopen
-        fd --type f --hidden --exclude .git | fzf-tmux -p --reverse | xargs nvim
+        set -l file (fd --type f --hidden --exclude .git | fzf-tmux -p --reverse)
+        and nvim $file
     end
     function gitgraph
         git log --all --graph --decorate --pretty="%C(blue)%h %C(yellow)%ad %C(red)%an%C(green)%d%Creset%n%C(magenta)%s%Creset" --abbrev-commit --date=short
@@ -39,25 +40,26 @@ if status is-interactive
     fish_vi_key_bindings
 end
 
-# User-installed binaries
 fish_add_path $HOME/go/bin $HOME/.local/bin $HOME/.luarocks/bin
 
-# fish_config theme choose Nord
-# set -g fish_term24bit 0
-
-zoxide init --cmd cd fish | source
-fzf --fish | source
-bat --completion fish | source
+if type -q zoxide
+    zoxide init --cmd cd fish | source
+end
+if type -q fzf
+    fzf --fish | source
+end
+if type -q bat
+    bat --completion fish | source
+end
 
 set -gx FZF_DEFAULT_OPTS "--style full --color 16 --reverse"
 set -gx BAT_THEME ansi
-set -gx INCEPTION_API_KEY ""
 
 if status is-interactive
     and not set -q TMUX
     if type -q wslinfo
-        tmux -2u
+        tmux -2u new-session -A -s main
     else
-        exec tmux -2u
+        exec tmux -2u new-session -A -s main
     end
 end
