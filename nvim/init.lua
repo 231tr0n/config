@@ -1944,7 +1944,7 @@ MiniMisc.safely("later", function()
 		MiniExtra.pickers.git_hunks(local_opts, {
 			source = {
 				choose_marked = function(items_marked)
-					vim.tbl_map(function(item)
+					for _, item in ipairs(items_marked) do
 						local patch = vim.deepcopy(item.header)
 						vim.list_extend(patch, item.hunk)
 						local cmd
@@ -1954,7 +1954,7 @@ MiniMisc.safely("later", function()
 							cmd = { "git", "apply", "--cached", "-" }
 						end
 						vim.system(cmd, { stdin = patch }):wait()
-					end, items_marked)
+					end
 				end,
 			},
 		})
