@@ -1112,31 +1112,13 @@ MiniMisc.safely("now", function()
 		if not decoded_ok or type(credentials) ~= "table" then
 			return nil
 		end
-		local active, fallback
 		for _, credential in ipairs(credentials) do
-			local access = credential.value and credential.value.access
+			local access = credential.active and credential.value and credential.value.access
 			if type(access) == "string" and access ~= "" then
-				if credential.active then
-					active = credential
-					break
-				end
-				fallback = fallback or credential
+				opencode_key_cache = { key = access, expires = now + 300 }
+				return access
 			end
 		end
-		local credential = active or fallback
-		local access = credential and credential.value and credential.value.access
-		if type(access) ~= "string" or access == "" then
-			return nil
-		end
-		local ttl = 300
-		if credential.value.expires then
-			local expires = math.floor(credential.value.expires / 1000)
-			ttl = math.min(ttl, expires - now - 60)
-		end
-		if ttl > 0 then
-			opencode_key_cache = { key = access, expires = now + ttl }
-		end
-		return access
 	end
 	local opencode_session_id = ("ses_%x%x"):format(vim.fn.getpid(), os.time())
 	require("minuet").setup({
