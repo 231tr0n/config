@@ -855,7 +855,7 @@ MiniMisc.safely("now", function()
 		"https://codeberg.org/mfussenegger/nvim-lint",
 		"https://github.com/stevearc/conform.nvim",
 		"https://github.com/Jezda1337/nvim-html-css",
-		"https://github.com/carlos-algms/agentic.nvim",
+		"https://github.com/nickjvandyke/opencode.nvim",
 		"https://github.com/Wansmer/symbol-usage.nvim",
 		"https://github.com/romus204/go-tagger.nvim",
 		"https://github.com/stevearc/quicker.nvim",
@@ -1090,9 +1090,7 @@ MiniMisc.safely("now", function()
 			border = "thin",
 		},
 	})
-	require("agentic").setup({
-		provider = "opencode-acp",
-	})
+	vim.g.opencode_opts = {}
 	local opencode_key_cache = { key = nil, expires = 0 }
 	local function opencode_api_key()
 		if vim.env.OPENCODE_GO_API_KEY and vim.env.OPENCODE_GO_API_KEY ~= "" then
@@ -1278,7 +1276,22 @@ MiniMisc.safely("now", function()
 		end
 	end
 	Imap("<C-\\>", "<cmd>lua vim.lsp.inline_completion.get()<CR>", "Accept inline completion")
-	Map({ "n", "x" }, "<leader>aa", require("agentic").add_selection_or_file_to_context, "Add selection or file")
+	local opencode = require("opencode")
+	local function opencode_ask()
+		opencode.ask("@this: ")
+	end
+	local function opencode_select()
+		opencode.select()
+	end
+	local function opencode_range()
+		return opencode.operator("@this")
+	end
+	local function opencode_line()
+		return opencode.operator("@this") .. "_"
+	end
+	Map({ "n", "x" }, "<leader>aa", opencode_ask, "Ask OpenCode")
+	Map({ "n", "x" }, "<leader>ao", opencode_range, "Send range", { expr = true })
+	Map({ "n", "x" }, "<leader>as", opencode_select, "Select OpenCode action")
 	Map({ "n", "x" }, "<leader>cc", make_case("camel"), "Convert to camelCase")
 	Map({ "n", "x" }, "<leader>ck", make_case("kebab"), "Convert to kebab-case")
 	Map({ "n", "x" }, "<leader>cn", make_ai_jump("next"), "Next case word")
@@ -1323,11 +1336,8 @@ MiniMisc.safely("now", function()
 	Nmap("<leader>Ls", "<cmd>LeetCode question submit<CR>", "LeetCode submit")
 	Nmap("<leader>Lx", ":lua vim.api.nvim_input(':LeetCode question case delete ')<CR>", "LeetCode delete testcase")
 	Nmap("<leader>Lz", "<cmd>LeetCode question reset<CR>", "LeetCode reset code")
-	Nmap("<leader>aD", require("agentic").add_buffer_diagnostics, "Add buffer diagnostics")
-	Nmap("<leader>ad", require("agentic").add_current_line_diagnostics, "Add line diagnostics")
-	Nmap("<leader>an", require("agentic").new_session, "New session")
-	Nmap("<leader>ar", require("agentic").restore_session, "Restore session")
-	Nmap("<leader>at", require("agentic").toggle, "Toggle agent")
+	Nmap("<leader>aoo", opencode_line, "Send line", { expr = true })
+	Nmap("<leader>at", ":vsplit term://opencode | wincmd p<CR>", "Open OpenCode")
 	Nmap("<leader>bD", ":lua MiniBufremove.delete(0, true)<CR>", "Delete!")
 	Nmap("<leader>bW", ":lua MiniBufremove.wipeout(0, true)<CR>", "Wipeout!")
 	Nmap("<leader>ba", ":b#<CR>", "Alternate")
