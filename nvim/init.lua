@@ -846,6 +846,7 @@ MiniMisc.safely("now", function()
 		"https://codeberg.org/mfussenegger/nvim-dap",
 		"https://github.com/igorlfs/nvim-dap-view",
 		"https://codeberg.org/mfussenegger/nvim-jdtls",
+		"https://github.com/scalameta/nvim-metals",
 		"https://codeberg.org/mfussenegger/nluarepl",
 		"https://github.com/nvim-treesitter/nvim-treesitter-context",
 		"https://github.com/MeanderingProgrammer/render-markdown.nvim",
@@ -863,37 +864,76 @@ MiniMisc.safely("now", function()
 		"https://github.com/231tr0n/leetcode-ui.nvim",
 	})
 	require("nvim-treesitter").install({
+		"astro",
 		"bash",
 		"c",
+		"clojure",
+		"cmake",
 		"cpp",
+		"c_sharp",
 		"css",
+		"dart",
 		"diff",
 		"dockerfile",
+		"dot",
+		"elixir",
+		"erlang",
 		"fish",
+		"fsharp",
+		"gitattributes",
+		"gitcommit",
+		"gitignore",
 		"go",
+		"gomod",
+		"gosum",
+		"gotmpl",
+		"gowork",
+		"graphql",
+		"groovy",
+		"haskell",
+		"hcl",
 		"html",
 		"ini",
 		"java",
 		"javascript",
 		"json",
+		"json5",
+		"julia",
+		"kotlin",
 		"latex",
 		"lua",
+		"luadoc",
 		"make",
 		"markdown",
 		"markdown_inline",
+		"nginx",
+		"nix",
+		"ocaml",
+		"perl",
+		"php",
+		"powershell",
+		"proto",
 		"python",
 		"query",
+		"r",
 		"regex",
 		"ruby",
 		"rust",
+		"scala",
+		"scss",
+		"sql",
 		"svelte",
+		"swift",
+		"terraform",
 		"toml",
 		"tsx",
 		"typescript",
 		"vim",
 		"vimdoc",
+		"vue",
 		"xml",
 		"yaml",
+		"zig",
 	})
 	vim.api.nvim_create_autocmd("FileType", {
 		callback = function(args)
@@ -1053,6 +1093,52 @@ MiniMisc.safely("now", function()
 	require("agentic").setup({
 		provider = "opencode-acp",
 	})
+	local opencode_key_cache = { key = nil, expires = 0 }
+	local function opencode_api_key()
+		if vim.env.OPENCODE_GO_API_KEY and vim.env.OPENCODE_GO_API_KEY ~= "" then
+			return vim.env.OPENCODE_GO_API_KEY
+		end
+		local now = os.time()
+		if opencode_key_cache.key and opencode_key_cache.expires > now then
+			return opencode_key_cache.key
+		end
+		local ok, result = pcall(function()
+			return vim.system({ "opencode", "auth", "export" }, { text = true }):wait(5000)
+		end)
+		if not ok or not result or result.code ~= 0 then
+			return nil
+		end
+		local decoded_ok, credentials = pcall(vim.json.decode, result.stdout)
+		if not decoded_ok or type(credentials) ~= "table" then
+			return nil
+		end
+		local active, fallback
+		for _, credential in ipairs(credentials) do
+			local access = credential.value and credential.value.access
+			if type(access) == "string" and access ~= "" then
+				if credential.active then
+					active = credential
+					break
+				end
+				fallback = fallback or credential
+			end
+		end
+		local credential = active or fallback
+		local access = credential and credential.value and credential.value.access
+		if type(access) ~= "string" or access == "" then
+			return nil
+		end
+		local ttl = 300
+		if credential.value.expires then
+			local expires = math.floor(credential.value.expires / 1000)
+			ttl = math.min(ttl, expires - now - 60)
+		end
+		if ttl > 0 then
+			opencode_key_cache = { key = access, expires = now + ttl }
+		end
+		return access
+	end
+	local opencode_session_id = ("ses_%x%x"):format(vim.fn.getpid(), os.time())
 	require("minuet").setup({
 		virtualtext = {
 			auto_trigger_ft = { "*" },
@@ -1065,23 +1151,26 @@ MiniMisc.safely("now", function()
 				dismiss = "<A-e>",
 			},
 		},
-		provider = "openai_fim_compatible",
+		provider = "openai_compatible",
 		provider_options = {
-			-- openai_fim_compatible = {
-			-- 	api_key = "TERM",
-			-- 	name = "Ollama",
-			-- 	end_point = "http://localhost:11434/v1/completions",
-			-- 	model = "qwen3.5:0.8b",
-			-- 	optional = {
-			-- 		max_tokens = 128,
-			-- 		top_p = 0.9,
-			-- 	},
-			-- },
-			openai_fim_compatible = {
-				model = "mercury-coder",
-				end_point = "https://api.inceptionlabs.ai/v1/fim/completions",
-				api_key = "INCEPTION_API_KEY", -- environment variable name
+			openai_compatible = {
+				api_key = opencode_api_key,
+				end_point = "https://opencode.ai/inference/go/openai/v1/chat/completions",
+				model = "deepseek-v4.1-flash",
+				name = "OpenCode Go",
 				stream = true,
+				optional = {
+					max_tokens = 56,
+					top_p = 0.9,
+					thinking = { type = "disabled" },
+				},
+				transform = {
+					function(data)
+						data.headers["x-opencode-session"] = opencode_session_id
+						data.headers["User-Agent"] = "minuet.nvim/0.1"
+						return data
+					end,
+				},
 			},
 		},
 	})
@@ -1645,6 +1734,15 @@ MiniMisc.safely("now", function()
 	}
 	local lsp_servers = {
 		lua_ls = {
+			root_markers = {
+				".git",
+				".luarc.json",
+				".luarc.jsonc",
+				".luacheckrc",
+				".stylua.toml",
+				"stylua.toml",
+				"init.lua",
+			},
 			---@type lspconfig.settings.lua_ls
 			settings = {
 				Lua = {
@@ -1818,6 +1916,32 @@ MiniMisc.safely("now", function()
 		vim.lsp.config(server, config)
 		vim.lsp.enable(server)
 	end
+	---@type table<string, function>
+	local metals = require("metals")
+	local metals_config = metals.bare_config()
+	metals_config.capabilities = lsp_capabilities
+	metals_config.settings = {
+		showImplicitArguments = true,
+		showInferredType = true,
+		inlayHints = {
+			byNameParameters = { enable = true },
+			hintsInPatternMatch = { enable = true },
+			implicitArguments = { enable = true },
+			implicitConversions = { enable = true },
+			inferredTypes = { enable = true },
+			typeParameters = { enable = true },
+		},
+	}
+	metals_config.init_options.statusBarProvider = "off"
+	metals_config.on_attach = function()
+		metals.setup_dap()
+	end
+	vim.api.nvim_create_autocmd("FileType", {
+		pattern = { "scala", "sbt" },
+		callback = function()
+			metals.initialize_or_attach(metals_config)
+		end,
+	})
 end)
 
 -- Linting and formatting setup
@@ -1931,6 +2055,32 @@ MiniMisc.safely("later", function()
 	-- java -agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=8000 Main.java
 	-- mvnDebug exec:java -Dexec.mainClass="com.mycompany.app.App"
 	dap.configurations.java = remote_config("java", 8000)
+	dap.configurations.scala = {
+		{
+			type = "scala",
+			request = "launch",
+			name = "Run or Test File",
+			metals = {
+				runType = "runOrTestFile",
+			},
+		},
+		{
+			type = "scala",
+			request = "launch",
+			name = "Test Target",
+			metals = {
+				runType = "testTarget",
+			},
+		},
+		{
+			type = "scala",
+			request = "attach",
+			name = "Attach to Localhost",
+			hostName = "localhost",
+			port = 5005,
+			buildTarget = "root",
+		},
+	}
 	-- node --inspect-brk=127.0.0.1:9229 main.js
 	for _, filetype in ipairs({ "typescript", "javascript" }) do
 		dap.configurations[filetype] = remote_config("pwa-node", 9229)
