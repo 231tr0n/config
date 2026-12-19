@@ -1090,7 +1090,7 @@ MiniMisc.safely("now", function()
 			border = "thin",
 		},
 	})
-	vim.g.opencode_opts = {}
+	vim.g.opencode_opts = { server = { start = false } }
 	local opencode_key_cache = { key = nil, expires = 0 }
 	local function opencode_api_key()
 		if vim.env.OPENCODE_GO_API_KEY and vim.env.OPENCODE_GO_API_KEY ~= "" then
@@ -1336,8 +1336,7 @@ MiniMisc.safely("now", function()
 	Nmap("<leader>Ls", "<cmd>LeetCode question submit<CR>", "LeetCode submit")
 	Nmap("<leader>Lx", ":lua vim.api.nvim_input(':LeetCode question case delete ')<CR>", "LeetCode delete testcase")
 	Nmap("<leader>Lz", "<cmd>LeetCode question reset<CR>", "LeetCode reset code")
-	Nmap("<leader>aoo", opencode_line, "Send line", { expr = true })
-	Nmap("<leader>at", ":vsplit term://opencode | wincmd p<CR>", "Open OpenCode")
+	Nmap("<leader>al", opencode_line, "Send line", { expr = true })
 	Nmap("<leader>bD", ":lua MiniBufremove.delete(0, true)<CR>", "Delete!")
 	Nmap("<leader>bW", ":lua MiniBufremove.wipeout(0, true)<CR>", "Wipeout!")
 	Nmap("<leader>ba", ":b#<CR>", "Alternate")
