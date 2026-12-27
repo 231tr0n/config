@@ -292,6 +292,7 @@ cargo install ripgrep || true
 cargo install fd-find || true
 cargo install bat || true
 cargo install zoxide || true
+cargo install lsd || true
 cargo install tree-sitter-cli || true
 cargo install --git https://github.com/latex-lsp/texlab || true
 cargo install-update -a || true
