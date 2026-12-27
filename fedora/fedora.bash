@@ -433,7 +433,7 @@ fi
 
 sudo usermod -aG docker "$DEFAULT_USERNAME"
 
-mkdir -p "$HOME/.config" "$HOME/Pictures" "$HOME/.config/environment.d" "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0" "$HOME/.config/nvim" "$HOME/.config/fish/functions" "$HOME/.config/tmux" "$HOME/.config/opencode" "$HOME/.config/conky" "$HOME/.config/htop"
+mkdir -p "$HOME/.config" "$HOME/Pictures" "$HOME/.config/environment.d" "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0" "$HOME/.config/nvim" "$HOME/.config/fish/functions" "$HOME/.config/tmux" "$HOME/.config/kitty" "$HOME/.config/opencode" "$HOME/.config/conky" "$HOME/.config/htop"
 
 cat >"$HOME/.config/environment.d/qt-gtk.conf" <<'EOF'
 QT_QPA_PLATFORMTHEME=gtk3
@@ -474,6 +474,10 @@ curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/nvim/init.lua -
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/nvim/init.vim -o "$HOME/.vimrc" || record_fetch_failure "fetch: nvim/init.vim"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/opencode/cli.json -o "$HOME/.config/opencode/cli.json" || record_fetch_failure "fetch: opencode/cli.json"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/tmux/tmux.conf -o "$HOME/.config/tmux/tmux.conf" || record_fetch_failure "fetch: tmux/tmux.conf"
+curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/kitty/kitty.conf -o "$HOME/.config/kitty/kitty.conf" || record_fetch_failure "fetch: kitty/kitty.conf"
+kitty +kitten themes --cache-age 0 --dump-theme "Everforest Dark Medium" >"$HOME/.config/kitty/dark-theme.auto.conf" || record_step_failure "theme: kitty Everforest Dark Medium"
+kitty +kitten themes --cache-age 0 --dump-theme "Everforest Light Medium" >"$HOME/.config/kitty/light-theme.auto.conf" || record_step_failure "theme: kitty Everforest Light Medium"
+cp "$HOME/.config/kitty/light-theme.auto.conf" "$HOME/.config/kitty/no-preference-theme.auto.conf" || record_step_failure "theme: kitty no-preference"
 
 GNOME_EXTENSION_NAME="panel-autohide@oled-protect"
 GNOME_EXTENSION_DIR="$HOME/.local/share/gnome-shell/extensions/$GNOME_EXTENSION_NAME"
