@@ -169,7 +169,7 @@ sudo dnf install -y go luajit luarocks nodejs npm gcc python3 python3-pip pipx t
 sudo dnf install -y shellcheck clang-format texlive-latexindent clang-tools-extra clangd
 sudo dnf install -y texlive-roboto texlive-enumitem texlive-titlesec texlive-wrapfig texlive-xstring texlive-chktex
 sudo dnf install -y pkg-config openssl-devel
-sudo dnf install -y ffmpeg ImageMagick --allowerasing
+sudo dnf install -y ffmpeg ImageMagick mpv --allowerasing
 sudo dnf install -y gstreamer1-plugins-bad-freeworld gstreamer1-plugins-bad-free-extras gstreamer1-plugins-ugly libheif-freeworld
 sudo dnf install -y htop inxi ncdu btop igt-gpu-tools telnet bleachbit conky
 sudo dnf install -y wl-clipboard gnome-tweaks gnome-extensions-app cascadia-code-nf-fonts cascadia-mono-nf-fonts brave-browser
@@ -497,6 +497,8 @@ curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/fish/config.fis
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/fish/functions/fish_mode_prompt.fish -o "$HOME/.config/fish/functions/fish_mode_prompt.fish" || record_fetch_failure "fetch: fish/functions/fish_mode_prompt.fish"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/fish/functions/fish_prompt.fish -o "$HOME/.config/fish/functions/fish_prompt.fish" || record_fetch_failure "fetch: fish/functions/fish_prompt.fish"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/fish/functions/fish_user_key_bindings.fish -o "$HOME/.config/fish/functions/fish_user_key_bindings.fish" || record_fetch_failure "fetch: fish/functions/fish_user_key_bindings.fish"
+curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/fish/functions/kview.fish -o "$HOME/.config/fish/functions/kview.fish" || record_fetch_failure "fetch: fish/functions/kview.fish"
+curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/fish/functions/private-shell.fish -o "$HOME/.config/fish/functions/private-shell.fish" || record_fetch_failure "fetch: fish/functions/private-shell.fish"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/git/.gitconfig -o "$HOME/.gitconfig" || record_fetch_failure "fetch: git/.gitconfig"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/htop/htoprc -o "$HOME/.config/htop/htoprc" || record_fetch_failure "fetch: htop/htoprc"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/nvim/init.lua -o "$HOME/.config/nvim/init.lua" || record_fetch_failure "fetch: nvim/init.lua"

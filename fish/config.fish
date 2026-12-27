@@ -43,6 +43,13 @@ end
 fish_add_path $HOME/go/bin $HOME/.local/bin $HOME/.luarocks/bin
 
 if type -q zoxide
+    if set -q fish_private_mode
+        # Keep zoxide completely isolated: queries see nothing and writes go to a temp DB.
+        set -gx _ZO_DATA_DIR (mktemp -d)
+        function __zoxide_private_cleanup --on-event fish_exit
+            test -n "$_ZO_DATA_DIR"; and rm -rf -- "$_ZO_DATA_DIR"
+        end
+    end
     zoxide init --cmd cd fish | source
 end
 if type -q fzf
@@ -57,6 +64,7 @@ set -gx BAT_THEME ansi
 
 if status is-interactive
     and not set -q TMUX
+    and not set -q fish_private_mode
     if type -q wslinfo
         tmux -2u new-session -A -s main
     else
