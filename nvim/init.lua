@@ -709,10 +709,11 @@ MiniMisc.safely("now", function()
 			purple_bg = "#fae8e2",
 		},
 	}
-	local bold_allowed = { Bold = true, TSStrong = true, ["@markup.strong"] = true }
+	local bold_allowed = { Bold = true }
 	local bold_distinctions =
 		" reverse standout italic underline undercurl underdouble underdotted underdashed strikethrough "
-	local bold_only, colorize_scheduled = {}, false
+	local bold_only, colorize_scheduled, sanitizing_bold = {}, false, false
+	local set_hl = vim.api.nvim_set_hl
 	local function has_distinction(hl)
 		if hl.link then
 			return true
@@ -726,7 +727,8 @@ MiniMisc.safely("now", function()
 	end
 	local function colorize_bold_only()
 		colorize_scheduled = false
-		local red = G.everforest_colors and G.everforest_colors.red
+		local colors = G.everforest_colors or everforest[vim.o.background] or everforest.dark
+		local red = colors and colors.red
 		local fallback = red and vim.api.nvim_get_color_by_name(red)
 		if not fallback or fallback == -1 then
 			return
@@ -738,11 +740,19 @@ MiniMisc.safely("now", function()
 			local plain_fg = hl.fg == nil or hl.fg == normal.fg
 			local plain_bg = hl.bg == nil or hl.bg == normal.bg or hl.bg == normal_float.bg
 			if plain_fg and plain_bg then
-				hl.fg = fallback
-				Hi(name, hl)
+				set_hl(0, name, { fg = fallback })
 			end
 		end
 		bold_only = {}
+	end
+	local function mark_bold_only(name, hl)
+		if not has_distinction(hl) then
+			bold_only[name] = true
+			if not colorize_scheduled then
+				colorize_scheduled = true
+				vim.schedule(colorize_bold_only)
+			end
+		end
 	end
 	local function strip_bold(name, hl)
 		if type(hl) ~= "table" or bold_allowed[name] then
@@ -755,31 +765,52 @@ MiniMisc.safely("now", function()
 		hl = vim.deepcopy(hl)
 		hl.bold = nil
 		if cterm then
-			cterm.bold = nil
-			if vim.tbl_isempty(cterm) then
+			hl.cterm = vim.deepcopy(cterm)
+			hl.cterm.bold = nil
+			if vim.tbl_isempty(hl.cterm) then
 				hl.cterm = nil
 			end
 		end
-		if not has_distinction(hl) then
-			bold_only[name] = true
-			if not colorize_scheduled then
-				colorize_scheduled = true
-				vim.schedule(colorize_bold_only)
-			end
-		end
+		mark_bold_only(name, hl)
 		return hl
 	end
-	local set_hl = vim.api.nvim_set_hl
+	local function sanitize_bold_highlights()
+		if sanitizing_bold then
+			return
+		end
+		sanitizing_bold = true
+		for name in pairs(vim.api.nvim_get_hl(0, {})) do
+			if not bold_allowed[name] then
+				local direct = vim.api.nvim_get_hl(0, { name = name })
+				if direct.link then
+					local effective = vim.api.nvim_get_hl(0, { name = name, link = false })
+					if effective.bold or (effective.cterm and effective.cterm.bold) then
+						effective.link = nil
+						set_hl(0, name, strip_bold(name, effective))
+					end
+				elseif direct.bold or (direct.cterm and direct.cterm.bold) then
+					set_hl(0, name, strip_bold(name, direct))
+				end
+			end
+		end
+		sanitizing_bold = false
+	end
 	rawset(vim.api, "nvim_set_hl", function(ns_id, name, hl)
+		if ns_id ~= 0 or sanitizing_bold or type(hl) ~= "table" then
+			return set_hl(ns_id, name, hl)
+		end
+		if hl.link and not bold_allowed[name] and not (hl.bold or (hl.cterm and hl.cterm.bold)) then
+			local effective = vim.api.nvim_get_hl(0, { name = hl.link, link = false })
+			if effective.bold or (effective.cterm and effective.cterm.bold) then
+				hl = vim.deepcopy(effective)
+				hl.link = nil
+			end
+		end
 		return set_hl(ns_id, name, strip_bold(name, hl))
 	end)
 	vim.api.nvim_create_autocmd({ "ColorScheme", "VimEnter" }, {
 		callback = function()
-			for name, hl in pairs(vim.api.nvim_get_hl(0, {})) do
-				if not bold_allowed[name] and (hl.bold or (hl.cterm and hl.cterm.bold)) then
-					vim.api.nvim_set_hl(0, name, strip_bold(name, hl))
-				end
-			end
+			sanitize_bold_highlights()
 		end,
 	})
 	local function apply_everforest_mini()
@@ -790,6 +821,7 @@ MiniMisc.safely("now", function()
 		vim.g.colors_name = nil
 		hues.apply_palette(colors, { default = true })
 		vim.g.colors_name = "everforest-mini"
+		sanitize_bold_highlights()
 	end
 	apply_everforest_mini()
 	local augroup = vim.api.nvim_create_augroup("EverforestMini", { clear = true })
@@ -899,6 +931,7 @@ MiniMisc.safely("now", function()
 		"json",
 		"json5",
 		"julia",
+		"kitty",
 		"kotlin",
 		"latex",
 		"lua",
@@ -1277,21 +1310,20 @@ MiniMisc.safely("now", function()
 	end
 	Imap("<C-\\>", "<cmd>lua vim.lsp.inline_completion.get()<CR>", "Accept inline completion")
 	local opencode = require("opencode")
-	local function opencode_ask()
-		opencode.ask("@this: ")
-	end
-	local function opencode_select()
-		opencode.select()
+	local function opencode_mention_file()
+		local path = vim.api.nvim_buf_get_name(0)
+		if path ~= "" then
+			opencode.mention(path)
+		end
 	end
 	local function opencode_range()
-		return opencode.operator("@this")
+		return opencode.operator()
 	end
 	local function opencode_line()
-		return opencode.operator("@this") .. "_"
+		return opencode.operator() .. "_"
 	end
-	Map({ "n", "x" }, "<leader>aa", opencode_ask, "Ask OpenCode")
-	Map({ "n", "x" }, "<leader>ao", opencode_range, "Send range", { expr = true })
-	Map({ "n", "x" }, "<leader>as", opencode_select, "Select OpenCode action")
+	Map({ "n" }, "<leader>aa", opencode_mention_file, "Mention file to OpenCode")
+	Map({ "n", "x" }, "<leader>ao", opencode_range, "Mention range to OpenCode", { expr = true })
 	Map({ "n", "x" }, "<leader>cc", make_case("camel"), "Convert to camelCase")
 	Map({ "n", "x" }, "<leader>ck", make_case("kebab"), "Convert to kebab-case")
 	Map({ "n", "x" }, "<leader>cn", make_ai_jump("next"), "Next case word")
