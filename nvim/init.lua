@@ -710,6 +710,7 @@ MiniMisc.safely("now", function()
 		},
 	}
 	local bold_allowed = { Bold = true }
+	local bold_syntax_colors = { Statement = "red" }
 	local bold_distinctions =
 		" reverse standout italic underline undercurl underdouble underdotted underdashed strikethrough "
 	local bold_only, colorize_scheduled, sanitizing_bold = {}, false, false
@@ -728,8 +729,8 @@ MiniMisc.safely("now", function()
 	local function colorize_bold_only()
 		colorize_scheduled = false
 		local colors = G.everforest_colors or everforest[vim.o.background] or everforest.dark
-		local red = colors and colors.red
-		local fallback = red and vim.api.nvim_get_color_by_name(red)
+		local emphasis = colors and (colors.orange or colors.yellow)
+		local fallback = emphasis and vim.api.nvim_get_color_by_name(emphasis)
 		if not fallback or fallback == -1 then
 			return
 		end
@@ -746,7 +747,7 @@ MiniMisc.safely("now", function()
 		bold_only = {}
 	end
 	local function mark_bold_only(name, hl)
-		if not has_distinction(hl) then
+		if hl.fg == nil and hl.bg == nil and not has_distinction(hl) then
 			bold_only[name] = true
 			if not colorize_scheduled then
 				colorize_scheduled = true
@@ -771,6 +772,15 @@ MiniMisc.safely("now", function()
 				hl.cterm = nil
 			end
 		end
+		local syntax_color = bold_syntax_colors[name]
+		if syntax_color then
+			local colors = G.everforest_colors or everforest[vim.o.background] or everforest.dark
+			local color = colors and colors[syntax_color]
+			local fg = color and vim.api.nvim_get_color_by_name(color)
+			if fg and fg ~= -1 then
+				hl.fg = fg
+			end
+		end
 		mark_bold_only(name, hl)
 		return hl
 	end
@@ -779,7 +789,16 @@ MiniMisc.safely("now", function()
 			return
 		end
 		sanitizing_bold = true
-		for name in pairs(vim.api.nvim_get_hl(0, {})) do
+		local groups = vim.api.nvim_get_hl(0, {})
+		for name in pairs(groups) do
+			if not bold_allowed[name] then
+				local direct = vim.api.nvim_get_hl(0, { name = name })
+				if not direct.link and (direct.bold or (direct.cterm and direct.cterm.bold)) then
+					set_hl(0, name, strip_bold(name, direct))
+				end
+			end
+		end
+		for name in pairs(groups) do
 			if not bold_allowed[name] then
 				local direct = vim.api.nvim_get_hl(0, { name = name })
 				if direct.link then
@@ -788,8 +807,6 @@ MiniMisc.safely("now", function()
 						effective.link = nil
 						set_hl(0, name, strip_bold(name, effective))
 					end
-				elseif direct.bold or (direct.cterm and direct.cterm.bold) then
-					set_hl(0, name, strip_bold(name, direct))
 				end
 			end
 		end
@@ -799,7 +816,12 @@ MiniMisc.safely("now", function()
 		if ns_id ~= 0 or sanitizing_bold or type(hl) ~= "table" then
 			return set_hl(ns_id, name, hl)
 		end
-		if hl.link and not bold_allowed[name] and not (hl.bold or (hl.cterm and hl.cterm.bold)) then
+		if
+			hl.link
+			and not bold_allowed[name]
+			and bold_allowed[hl.link]
+			and not (hl.bold or (hl.cterm and hl.cterm.bold))
+		then
 			local effective = vim.api.nvim_get_hl(0, { name = hl.link, link = false })
 			if effective.bold or (effective.cterm and effective.cterm.bold) then
 				hl = vim.deepcopy(effective)
@@ -895,6 +917,16 @@ MiniMisc.safely("now", function()
 		"https://github.com/nvimdev/visualizer.nvim",
 		"https://github.com/231tr0n/leetcode-ui.nvim",
 	})
+	vim.treesitter.query.set(
+		"vim",
+		"rainbow-delimiters",
+		table.concat({
+			[[(list "[" @delimiter "]" @delimiter) @container]],
+			[[(dictionary "{" @delimiter (dictionary_entry ":" @delimiter)? "}" @delimiter) @container]],
+			[[(call_expression "(" @delimiter ")" @delimiter) @container]],
+			[[(parenthesized_expression "(" @delimiter ")" @delimiter) @container]],
+		}, "\n")
+	)
 	require("nvim-treesitter").install({
 		"astro",
 		"bash",
