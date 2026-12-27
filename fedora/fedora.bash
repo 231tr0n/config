@@ -136,6 +136,7 @@ EOF
 sudo dnf install -y google-chrome-stable
 
 sudo dnf install -y vim neovim tmux fish git jq patch unzip ctags gh
+sudo dnf install -y kitty kitty-terminfo kitty-shell-integration kitty-doc kitty-kitten
 sudo dnf install -y go luajit luarocks nodejs npm gcc python3 python3-pip pipx texlive-scheme-basic make gdb meson java maven rustup
 sudo dnf install -y shellcheck clang-format texlive-latexindent clang-tools-extra clangd
 sudo dnf install -y texlive-roboto texlive-enumitem texlive-titlesec texlive-wrapfig texlive-xstring texlive-chktex
