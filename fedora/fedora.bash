@@ -136,7 +136,35 @@ EOF
 sudo dnf install -y google-chrome-stable
 
 sudo dnf install -y vim neovim tmux fish git jq patch unzip ctags gh
-sudo dnf install -y kitty kitty-terminfo kitty-shell-integration kitty-doc kitty-kitten
+
+install_kitty_latest() {
+	local installer
+	installer="$(mktemp)"
+	if ! curl -fsSL --retry 5 --retry-delay 2 https://sw.kovidgoyal.net/kitty/installer.sh -o "$installer"; then
+		rm -f "$installer"
+		record_fetch_failure "fetch: kitty installer"
+		return 0
+	fi
+	if ! sh "$installer" launch=n; then
+		rm -f "$installer"
+		record_step_failure "install: kitty"
+		return 0
+	fi
+	rm -f "$installer"
+	mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/256x256/apps" "$HOME/.local/share/icons/hicolor/scalable/apps" "$HOME/.config"
+	ln -sf "$HOME/.local/kitty.app/bin/kitty" "$HOME/.local/kitty.app/bin/kitten" "$HOME/.local/bin/"
+	cp "$HOME/.local/kitty.app/share/icons/hicolor/256x256/apps/kitty.png" "$HOME/.local/share/icons/hicolor/256x256/apps/kitty.png"
+	cp "$HOME/.local/kitty.app/share/icons/hicolor/scalable/apps/kitty.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/kitty.svg"
+	cp "$HOME/.local/kitty.app/share/applications/kitty.desktop" "$HOME/.local/share/applications/"
+	cp "$HOME/.local/kitty.app/share/applications/kitty-open.desktop" "$HOME/.local/share/applications/"
+	sed -i "s|Exec=kitty|Exec=$HOME/.local/kitty.app/bin/kitty|g" "$HOME/.local/share/applications/kitty.desktop" "$HOME/.local/share/applications/kitty-open.desktop"
+	printf 'kitty.desktop\n' >"$HOME/.config/xdg-terminals.list"
+	update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+	gtk-update-icon-cache -q -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+}
+info_log 'Installing latest kitty from upstream...'
+install_kitty_latest
+sudo dnf install -y xdg-terminal-exec
 sudo dnf install -y go luajit luarocks nodejs npm gcc python3 python3-pip pipx texlive-scheme-basic make gdb meson java maven rustup
 sudo dnf install -y shellcheck clang-format texlive-latexindent clang-tools-extra clangd
 sudo dnf install -y texlive-roboto texlive-enumitem texlive-titlesec texlive-wrapfig texlive-xstring texlive-chktex
@@ -475,8 +503,8 @@ curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/nvim/init.vim -
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/opencode/cli.json -o "$HOME/.config/opencode/cli.json" || record_fetch_failure "fetch: opencode/cli.json"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/tmux/tmux.conf -o "$HOME/.config/tmux/tmux.conf" || record_fetch_failure "fetch: tmux/tmux.conf"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/kitty/kitty.conf -o "$HOME/.config/kitty/kitty.conf" || record_fetch_failure "fetch: kitty/kitty.conf"
-kitty +kitten themes --cache-age 0 --dump-theme "Everforest Dark Medium" >"$HOME/.config/kitty/dark-theme.auto.conf" || record_step_failure "theme: kitty Everforest Dark Medium"
-kitty +kitten themes --cache-age 0 --dump-theme "Everforest Light Medium" >"$HOME/.config/kitty/light-theme.auto.conf" || record_step_failure "theme: kitty Everforest Light Medium"
+"$HOME/.local/kitty.app/bin/kitty" +kitten themes --cache-age 0 --dump-theme "Everforest Dark Medium" >"$HOME/.config/kitty/dark-theme.auto.conf" || record_step_failure "theme: kitty Everforest Dark Medium"
+"$HOME/.local/kitty.app/bin/kitty" +kitten themes --cache-age 0 --dump-theme "Everforest Light Medium" >"$HOME/.config/kitty/light-theme.auto.conf" || record_step_failure "theme: kitty Everforest Light Medium"
 cp "$HOME/.config/kitty/light-theme.auto.conf" "$HOME/.config/kitty/no-preference-theme.auto.conf" || record_step_failure "theme: kitty no-preference"
 
 GNOME_EXTENSION_NAME="panel-autohide@oled-protect"
