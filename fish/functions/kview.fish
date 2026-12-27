@@ -42,17 +42,42 @@ function kview --description 'View images, videos, and audio in kitty'
                     echo 'kview: mpv not found (install with: sudo dnf install mpv)' >&2
                     return 1
                 end
-                set -l mpv_opts --profile=sw-fast --vo=kitty --vo-kitty-use-shm=yes --really-quiet
+                # Highest-quality scaling/dithering; no sw-fast, which downgrades to bilinear.
+                set -l mpv_opts --vo=kitty --vo-kitty-use-shm=yes --really-quiet
+                set -a mpv_opts --sws-scaler=lanczos --zimg-scaler=lanczos --zimg-dither=error-diffusion
+                set -a mpv_opts --sws-fast=no --zimg-fast=no --correct-downscaling=yes --linear-downscaling=yes
+                set -a mpv_opts --audio-resample-filter-size=32
                 if set -q TMUX
                     set -a mpv_opts --vo-kitty-auto-multiplexer-passthrough=yes
                 end
                 command mpv $mpv_opts -- "$file"
+                # Work around mpv 0.41's vo=kitty sending an unterminated
+                # delete-all sequence on exit, which swallows the shell prompt.
+                if set -q TMUX
+                    printf "\033Ptmux;\033\033\\\\\033\\\\"
+                else
+                    printf "\033\\\\"
+                end
+                printf '\033[?25h\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?1049l'
+                if set -q TMUX
+                    command sleep 0.05
+                    set -l client
+                    if set -q TMUX_PANE
+                        set client (command tmux display-message -p -t "$TMUX_PANE" '#{client_name}' 2>/dev/null)
+                    end
+                    if test -n "$client"
+                        command tmux refresh-client -t "$client" 2>/dev/null
+                    else
+                        command tmux refresh-client 2>/dev/null
+                    end
+                end
             case 'audio/*'
                 if not type -q mpv
                     echo 'kview: mpv not found (install with: sudo dnf install mpv)' >&2
                     return 1
                 end
-                command mpv --no-video -- "$file"
+                # Pass audio straight through; use mpv's best resampling filter if conversion is needed.
+                command mpv --no-video --audio-resample-filter-size=32 -- "$file"
             case '*'
                 echo "kview: unsupported file type ($mime): $file" >&2
                 set status_code 1
