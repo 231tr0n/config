@@ -266,6 +266,7 @@ sudo flatpak install -y flathub io.github.cmus.cmus
 sudo flatpak install -y flathub org.telegram.desktop
 
 sudo flatpak update -y
+flatpak override --user --filesystem="$HOME/.local/kitty.app/lib/kitty/terminfo:ro"
 
 sudo dnf autoremove -y
 sudo flatpak uninstall --unused -y
