@@ -158,6 +158,16 @@ install_kitty_latest() {
 	cp "$HOME/.local/kitty.app/share/applications/kitty.desktop" "$HOME/.local/share/applications/"
 	cp "$HOME/.local/kitty.app/share/applications/kitty-open.desktop" "$HOME/.local/share/applications/"
 	sed -i "s|Exec=kitty|Exec=$HOME/.local/kitty.app/bin/kitty|g" "$HOME/.local/share/applications/kitty.desktop" "$HOME/.local/share/applications/kitty-open.desktop"
+	sed -i '/^Keywords=/d' "$HOME/.local/share/applications/kitty.desktop"
+	sed -i '/^\[Desktop Entry\]/a Keywords=terminal;tty;pty;shell;command;console;prompt;тэрмінал;терминал;terminál;terminala;پایانه;ترمینال;pääte;מסוף;टर्मिनल;terminale;ターミナル;端末;ტერმინალი;ixf;터미널;เทอร์มินัล;uçbirim;термінал;终端;終端機;' "$HOME/.local/share/applications/kitty.desktop"
+	if [ -f /usr/share/applications/org.gnome.Ptyxis.desktop ]; then
+		cp /usr/share/applications/org.gnome.Ptyxis.desktop "$HOME/.local/share/applications/org.gnome.Ptyxis.desktop"
+		sed -i -e '/^\[Desktop Entry\]/,/^\[Desktop Action/{' \
+			-e '/^Name\[/d' -e '/^Keywords\[/d' -e '/^NoDisplay=/d' \
+			-e 's/^Name=Terminal$/Name=Ptyxis/' \
+			-e 's/^Keywords=.*/Keywords=prompt;shell;command;commandline;cmd;cli;console;container;podman;toolbox;distrobox;/' \
+			-e '}' "$HOME/.local/share/applications/org.gnome.Ptyxis.desktop"
+	fi
 	printf 'kitty.desktop\n' >"$HOME/.config/xdg-terminals.list"
 	update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
 	gtk-update-icon-cache -q -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
