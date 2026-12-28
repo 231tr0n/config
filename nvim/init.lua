@@ -605,6 +605,12 @@ MiniMisc.safely("now", function()
 		},
 	})
 	require("mini.statuscolumn").setup()
+	local function opencode_status()
+		local ok, status = pcall(function()
+			return require("opencode").statusline()
+		end)
+		return ok and status or ""
+	end
 	require("mini.statusline").setup({
 		content = {
 			active = function()
@@ -628,6 +634,7 @@ MiniMisc.safely("now", function()
 						hl = "MiniStatuslineFileinfo",
 						strings = {
 							vim.trim(table.concat({ "%S", macro, search }, " ")),
+							opencode_status(),
 							#G.recent_keys > 0 and "▕" or "",
 							table.concat(G.recent_keys, " ▏"),
 						},
@@ -895,6 +902,10 @@ MiniMisc.safely("now", function()
 			end
 		end,
 	})
+	vim.g.opencode_opts = {
+		reload = { enabled = true },
+		quickfix = { enabled = true, open = "first" },
+	}
 	vim.pack.add({
 		{ src = "https://github.com/nvim-treesitter/nvim-treesitter", version = "main" },
 		"https://codeberg.org/mfussenegger/nvim-dap",
@@ -1155,7 +1166,6 @@ MiniMisc.safely("now", function()
 			border = "thin",
 		},
 	})
-	vim.g.opencode_opts = { server = { start = false } }
 	local opencode_key_cache = { key = nil, expires = 0 }
 	local function opencode_api_key()
 		if vim.env.OPENCODE_GO_API_KEY and vim.env.OPENCODE_GO_API_KEY ~= "" then
@@ -1738,6 +1748,23 @@ MiniMisc.safely("now", function()
 				end
 				MiniFiles.refresh({ content = { filter = dotfile_filter } })
 			end, "Toggle dotfiles", { buffer = bufnr })
+		end,
+	})
+	vim.api.nvim_create_autocmd("User", {
+		group = augroup,
+		pattern = { "OpencodeEvent:session.execution.succeeded", "OpencodeEvent:session.execution.failed" },
+		callback = function(args)
+			if not vim.env.TMUX then
+				return
+			end
+			local succeeded = args.data.event.type == "session.execution.succeeded"
+			vim.system({
+				"tmux",
+				"display-message",
+				"-d",
+				"3000",
+				succeeded and "OpenCode: turn finished" or "OpenCode: turn failed",
+			})
 		end,
 	})
 	vim.api.nvim_create_autocmd("LspAttach", {

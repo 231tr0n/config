@@ -506,6 +506,11 @@ curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/nvim/init.lua -
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/nvim/init.vim -o "$HOME/.vimrc" || record_fetch_failure "fetch: nvim/init.vim"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/opencode/cli.json -o "$HOME/.config/opencode/cli.json" || record_fetch_failure "fetch: opencode/cli.json"
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/tmux/tmux.conf -o "$HOME/.config/tmux/tmux.conf" || record_fetch_failure "fetch: tmux/tmux.conf"
+if curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/tmux/opencode-popup.sh -o "$HOME/.config/tmux/opencode-popup.sh"; then
+	chmod +x "$HOME/.config/tmux/opencode-popup.sh"
+else
+	record_fetch_failure "fetch: tmux/opencode-popup.sh"
+fi
 curl -fsSL https://raw.githubusercontent.com/231tr0n/config/main/kitty/kitty.conf -o "$HOME/.config/kitty/kitty.conf" || record_fetch_failure "fetch: kitty/kitty.conf"
 "$HOME/.local/kitty.app/bin/kitty" +kitten themes --cache-age 0 --dump-theme "Everforest Dark Medium" >"$HOME/.config/kitty/dark-theme.auto.conf" || record_step_failure "theme: kitty Everforest Dark Medium"
 "$HOME/.local/kitty.app/bin/kitty" +kitten themes --cache-age 0 --dump-theme "Everforest Light Medium" >"$HOME/.config/kitty/light-theme.auto.conf" || record_step_failure "theme: kitty Everforest Light Medium"
