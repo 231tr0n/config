@@ -1276,124 +1276,21 @@ MiniMisc.safely("now", function()
 			end
 		end)
 	end
-	local merge_diff_id = 0
-	local function git_show_stage(file, stage)
-		local result = git_run({ "show", (":%d:%s"):format(stage, file) }, { quiet = true })
-		if result.code ~= 0 or not result.stdout or result.stdout == "" then
-			return {}
-		end
-		local lines = vim.split(result.stdout, "\n", { plain = true })
-		if lines[#lines] == "" then
-			table.remove(lines)
-		end
-		return lines
-	end
-	local function git_stage_buffer(name, relpath, lines, filetype)
-		local buf = vim.api.nvim_create_buf(false, false)
-		vim.bo[buf].buftype = "nofile"
-		vim.bo[buf].bufhidden = "wipe"
-		vim.bo[buf].swapfile = false
-		vim.api.nvim_buf_set_name(buf, ("git-merge://%s/%s/%d"):format(name, relpath, merge_diff_id))
-		vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-		if filetype and filetype ~= "" then
-			vim.bo[buf].filetype = filetype
-		end
-		vim.bo[buf].modifiable = false
-		vim.bo[buf].readonly = true
-		return buf
-	end
-	local function git_open_conflict_diff(file, root)
-		merge_diff_id = merge_diff_id + 1
-		local abs_path = root .. "/" .. file
-		local filetype = vim.filetype.match({ filename = abs_path }) or ""
-		local local_buf = git_stage_buffer("LOCAL", file, git_show_stage(file, 2), filetype)
-		local base_buf = git_stage_buffer("BASE", file, git_show_stage(file, 1), filetype)
-		local remote_buf = git_stage_buffer("REMOTE", file, git_show_stage(file, 3), filetype)
-		vim.cmd("tabnew " .. vim.fn.fnameescape(abs_path))
-		local merged_win = vim.api.nvim_get_current_win()
-		local merged_buf = vim.api.nvim_get_current_buf()
-		vim.b[merged_buf].git_merge_stage_bufs = {
-			LOCAL = { buf = local_buf, name = vim.api.nvim_buf_get_name(local_buf) },
-			BASE = { buf = base_buf, name = vim.api.nvim_buf_get_name(base_buf) },
-			REMOTE = { buf = remote_buf, name = vim.api.nvim_buf_get_name(remote_buf) },
-		}
-		local function open_stage(buf, split_cmd)
-			vim.cmd(split_cmd)
-			local win = vim.api.nvim_get_current_win()
-			vim.api.nvim_win_set_buf(win, buf)
-			return win
-		end
-		open_stage(local_buf, "aboveleft split")
-		open_stage(base_buf, "rightbelow vsplit")
-		open_stage(remote_buf, "rightbelow vsplit")
-		vim.api.nvim_set_current_win(merged_win)
-		vim.cmd("windo diffthis")
-		vim.notify(
-			"Merge diff: <leader>g1 ours, <leader>g2 theirs, <leader>g3 base, "
-				.. "<leader>g[/g] jump. Save MERGED, then stage.",
-			vim.log.levels.INFO
-		)
-	end
 	local function git_open_conflicts()
 		local root = git_root()
 		local result = git_run({ "diff", "--name-only", "--diff-filter=U", "-z", "--no-color" }, { quiet = true })
-		local files = vim.split(result.stdout or "", "\0", { plain = true, trimempty = true })
-		if #files == 0 then
+		if not result.stdout or result.stdout == "" then
 			vim.notify("No merge conflicts", vim.log.levels.INFO)
 			return
 		end
-		if #files == 1 then
-			git_open_conflict_diff(files[1], root)
-			return
-		end
-		vim.ui.select(files, { prompt = "Resolve conflicted file:" }, function(choice)
-			if choice then
-				git_open_conflict_diff(choice, root)
-			end
-		end)
-	end
-	local function git_conflict_block_at_cursor()
-		local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-		local cursor = vim.api.nvim_win_get_cursor(0)[1]
-		local start
-		for index, line in ipairs(lines) do
-			if line:match("^<<<<<<<") then
-				start = index
-			elseif start and line:match("^>>>>>>>") then
-				if cursor >= start and cursor <= index then
-					return start, index
-				end
-				start = nil
-			end
-		end
-	end
-	local function git_diffget(name)
-		local stages = vim.b.git_merge_stage_bufs
-		local stage = stages and stages[name]
-		local buf = stage and stage.buf
-		local valid = buf and vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) == stage.name
-		if not (vim.wo.diff and valid) then
-			vim.notify("Open a conflict with <leader>gm to resolve it in diff mode", vim.log.levels.INFO)
-			return
-		end
-		local start, finish
-		if vim.fn.mode():match("[vV\22]") then
-			local a, b = vim.fn.line("v"), vim.fn.line(".")
-			start, finish = math.min(a, b), math.max(a, b)
-			vim.cmd("normal! \27")
-		else
-			start, finish = git_conflict_block_at_cursor()
-		end
-		if not start then
-			vim.notify("No conflict markers at cursor; select lines or use :diffget", vim.log.levels.WARN)
-			return
-		end
-		local ok, err = pcall(function()
-			vim.cmd(("%d,%ddiffget %d"):format(start, finish, buf))
-		end)
-		if not ok then
-			vim.notify(tostring(err), vim.log.levels.WARN)
-		end
+		vim.cmd("tabnew")
+		local buf = vim.api.nvim_get_current_buf()
+		vim.bo[buf].bufhidden = "wipe"
+		vim.fn.jobstart(
+			{ "git", "-C", root, "mergetool", "--tool=nvimdiff", "--no-prompt" },
+			{ cwd = root, term = true }
+		)
+		vim.cmd("startinsert")
 	end
 	local function git_worktrees()
 		local root = git_root()
@@ -1508,16 +1405,7 @@ MiniMisc.safely("now", function()
 	Nmap("<leader>gp", git_push, "Push")
 	Nmap("<leader>gM", git_merge, "Merge")
 	Nmap("<leader>gR", git_rebase_menu, "Rebase menu")
-	Nmap("<leader>gm", git_open_conflicts, "Resolve conflict (3-way diff)")
-	Map({ "n", "x" }, "<leader>g1", function()
-		git_diffget("LOCAL")
-	end, "Take ours (LOCAL)")
-	Map({ "n", "x" }, "<leader>g2", function()
-		git_diffget("REMOTE")
-	end, "Take theirs (REMOTE)")
-	Map({ "n", "x" }, "<leader>g3", function()
-		git_diffget("BASE")
-	end, "Take base (BASE)")
+	Nmap("<leader>gm", git_open_conflicts, "Resolve conflicts (mergetool)")
 	Nmap("<leader>g[", "[c", "Previous conflict/change")
 	Nmap("<leader>g]", "]c", "Next conflict/change")
 	Nmap("<leader>gw", git_worktrees, "Worktrees")
