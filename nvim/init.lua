@@ -40,6 +40,33 @@ MiniMisc.safely("now", function()
 		float_border = "🭽,▔,🭾,▕,🭿,▁,🭼,▏",
 		offset_encoding = "utf-16",
 		case_style = "snake",
+		multi_select = function(prompt, options, format)
+			local choices = {}
+			local value_by_choice = {}
+			for _, value in pairs(options) do
+				local choice = format(value)
+				choices[#choices + 1] = choice
+				value_by_choice[choice] = value
+			end
+			local selected = {}
+			MiniPick.start({
+				source = {
+					items = choices,
+					name = prompt,
+					choose_marked = function(items)
+						selected = vim.tbl_map(function(choice)
+							return value_by_choice[choice]
+						end, items)
+						return false
+					end,
+					choose = function(choice)
+						selected = { value_by_choice[choice] }
+						return false
+					end,
+				},
+			})
+			return selected
+		end,
 		bottom_float_row = function()
 			return vim.o.lines - vim.o.cmdheight - (vim.o.laststatus > 0 and 1 or 0) - 1
 		end,
@@ -1166,7 +1193,6 @@ MiniMisc.safely("now", function()
 	local function opencode_line()
 		return opencode.operator() .. "_"
 	end
-
 	local function git_root()
 		return vim.fs.root(0, ".git") or vim.fn.getcwd()
 	end
