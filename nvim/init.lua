@@ -1,6 +1,6 @@
 -- Globals declaration
 -- luacheck: globals vim
--- luacheck: globals G Unmap Map Tmap Cmap Nmap Vmap Imap Smap Xmap Hi
+-- luacheck: globals G Map Tmap Nmap Imap Hi
 -- luacheck: globals MiniPick MiniBracketed MiniIcons MiniMisc MiniCompletion MiniTrailspace
 -- luacheck: globals MiniMap MiniStatusline MiniSnippets MiniExtra MiniFiles
 
@@ -9,9 +9,6 @@ vim.pack.add({ "https://github.com/nvim-mini/mini.nvim" })
 require("mini.misc").setup()
 
 -- Helper functions
-Unmap = function(modes, suffix, opts)
-	vim.keymap.del(modes, suffix, opts or {})
-end
 Map = function(modes, suffix, rhs, desc, opts)
 	opts = opts or {}
 	opts.silent = opts.silent ~= false
@@ -21,23 +18,11 @@ end
 Tmap = function(suffix, rhs, desc, opts)
 	Map("t", suffix, rhs, desc, opts)
 end
-Cmap = function(suffix, rhs, desc, opts)
-	Map("c", suffix, rhs, desc, opts)
-end
 Nmap = function(suffix, rhs, desc, opts)
 	Map("n", suffix, rhs, desc, opts)
 end
-Vmap = function(suffix, rhs, desc, opts)
-	Map("v", suffix, rhs, desc, opts)
-end
 Imap = function(suffix, rhs, desc, opts)
 	Map("i", suffix, rhs, desc, opts)
-end
-Smap = function(suffix, rhs, desc, opts)
-	Map("s", suffix, rhs, desc, opts)
-end
-Xmap = function(suffix, rhs, desc, opts)
-	Map("x", suffix, rhs, desc, opts)
 end
 Hi = function(name, opts)
 	vim.api.nvim_set_hl(0, name, opts)
@@ -55,83 +40,6 @@ MiniMisc.safely("now", function()
 		float_border = "🭽,▔,🭾,▕,🭿,▁,🭼,▏",
 		offset_encoding = "utf-16",
 		case_style = "snake",
-		lsp_get_client = function(name, bufnr, all)
-			local clients = vim.lsp.get_clients({ name = name, bufnr = bufnr })
-			if #clients == 0 then
-				vim.notify(("%s client not found"):format(name or "LSP"), vim.log.levels.WARN)
-				return
-			end
-			return all and clients or clients[1]
-		end,
-		coroutine_wrap = function(fn)
-			local _, is_main = coroutine.running()
-			if not is_main then
-				fn()
-				return
-			end
-			coroutine.wrap(function()
-				xpcall(fn, function(err)
-					vim.notify(debug.traceback(err, 2), vim.log.levels.ERROR)
-				end)
-			end)()
-		end,
-		lsp_client_exec_cmd = function(client, command, bufnr, handler)
-			local co
-			if not handler then
-				co = coroutine.running()
-				if co then
-					handler = function(err, result, ctx)
-						coroutine.resume(co, err, result, ctx)
-					end
-				end
-			end
-			client:exec_cmd(command, bufnr and { bufnr = bufnr } or nil, handler)
-			if co then
-				return coroutine.yield()
-			end
-		end,
-		lsp_client_request = function(client, method, params, bufnr, handler)
-			local co
-			if not handler then
-				co = coroutine.running()
-				if co then
-					handler = function(err, result, ctx)
-						coroutine.resume(co, err, result, ctx)
-					end
-				end
-			end
-			client:request(method, params, handler, bufnr)
-			if co then
-				return coroutine.yield()
-			end
-		end,
-		multi_select = function(prompt, options, format)
-			local choices = {}
-			local value_by_choice = {}
-			for _, value in pairs(options) do
-				local choice = format(value)
-				choices[#choices + 1] = choice
-				value_by_choice[choice] = value
-			end
-			local selected = {}
-			MiniPick.start({
-				source = {
-					items = choices,
-					name = prompt,
-					choose_marked = function(items)
-						selected = vim.tbl_map(function(choice)
-							return value_by_choice[choice]
-						end, items)
-						return false
-					end,
-					choose = function(choice)
-						selected = { value_by_choice[choice] }
-						return false
-					end,
-				},
-			})
-			return selected
-		end,
 		bottom_float_row = function()
 			return vim.o.lines - vim.o.cmdheight - (vim.o.laststatus > 0 and 1 or 0) - 1
 		end,
@@ -294,6 +202,7 @@ MiniMisc.safely("now", function()
 				{ mode = "n", keys = "<leader>d", desc = "+Debug" },
 				{ mode = "n", keys = "<leader>e", desc = "+Explorer" },
 				{ mode = "n", keys = "<leader>f", desc = "+Find" },
+				{ mode = "n", keys = "<leader>g", desc = "+Git" },
 				{ mode = "n", keys = "<leader>l", desc = "+Lsp" },
 				{ mode = "n", keys = "<leader>m", desc = "+Map" },
 				{ mode = "n", keys = "<leader>q", desc = "+QuickFix" },
@@ -316,7 +225,20 @@ MiniMisc.safely("now", function()
 	})
 	require("mini.cmdline").setup()
 	require("mini.comment").setup()
-	require("mini.completion").setup()
+	require("mini.completion").setup({
+		lsp_completion = {
+			process_items = function(items, base)
+				for _, item in ipairs(items) do
+					local client = item.client_id and vim.lsp.get_client_by_id(item.client_id)
+					if client and client.name == "minuet" then
+						item.labelDetails =
+							vim.tbl_extend("force", item.labelDetails or {}, { detail = item.detail or "Minuet" })
+					end
+				end
+				return MiniCompletion.default_process_items(items, base)
+			end,
+		},
+	})
 	require("mini.cursorword").setup()
 	require("mini.diff").setup()
 	require("mini.extra").setup()
@@ -716,141 +638,49 @@ MiniMisc.safely("now", function()
 			purple_bg = "#fae8e2",
 		},
 	}
-	local bold_allowed = { Bold = true }
-	local bold_syntax_colors = { Statement = "red" }
-	local bold_distinctions =
-		" reverse standout italic underline undercurl underdouble underdotted underdashed strikethrough "
-	local bold_only, colorize_scheduled, sanitizing_bold = {}, false, false
-	local set_hl = vim.api.nvim_set_hl
-	local function has_distinction(hl)
-		if hl.link then
-			return true
-		end
-		for attr in pairs(hl) do
-			if bold_distinctions:find(" " .. attr .. " ", 1, true) then
-				return true
-			end
-		end
-		return false
-	end
-	local function colorize_bold_only()
-		colorize_scheduled = false
+	local function apply_manual_highlights()
 		local colors = G.everforest_colors or everforest[vim.o.background] or everforest.dark
-		local emphasis = colors and (colors.orange or colors.yellow)
-		local fallback = emphasis and vim.api.nvim_get_color_by_name(emphasis)
-		if not fallback or fallback == -1 then
+		if not colors then
 			return
 		end
-		local normal = vim.api.nvim_get_hl(0, { name = "Normal" })
-		local normal_float = vim.api.nvim_get_hl(0, { name = "NormalFloat" })
-		for name in pairs(bold_only) do
-			local hl = vim.api.nvim_get_hl(0, { name = name })
-			local plain_fg = hl.fg == nil or hl.fg == normal.fg
-			local plain_bg = hl.bg == nil or hl.bg == normal.bg or hl.bg == normal_float.bg
-			if plain_fg and plain_bg then
-				set_hl(0, name, { fg = fallback })
-			end
+		local emphasis = colors.orange or colors.yellow
+		Hi("@punctuation.bracket", { fg = colors.cyan })
+		for _, group in ipairs({
+			"@markup.strong",
+			"PmenuMatch",
+			"QuickFixLine",
+			"MiniTestEmphasis",
+		}) do
+			Hi(group, { fg = emphasis })
 		end
-		bold_only = {}
+		Hi("Statement", { fg = colors.red })
+		Hi("@keyword.import", { fg = colors.blue })
+		Hi("@keyword.directive", { fg = colors.blue })
+		Hi("@keyword.return", { fg = colors.orange })
+		Hi("@keyword.debug", { fg = colors.cyan })
+		Hi("@markup.heading.1.delimiter.vimdoc", { fg = colors.bg_mid2 })
+		Hi("@markup.heading.2.delimiter.vimdoc", { fg = colors.bg_mid2 })
+		Hi("BoldItalic", { italic = true })
+		Hi("PmenuMatchSel", { reverse = true, blend = 0 })
+		Hi("MatchParen", { bg = colors.bg_mid2 })
+		Hi("Todo", { fg = colors.accent, bg = colors.accent_bg })
+		Hi("gitcommitBranch", { fg = colors.orange })
+		Hi("gitcommitDiscardedFile", { fg = colors.yellow })
+		Hi("gitcommitSelectedFile", { fg = colors.green })
 	end
-	local function mark_bold_only(name, hl)
-		if hl.fg == nil and hl.bg == nil and not has_distinction(hl) then
-			bold_only[name] = true
-			if not colorize_scheduled then
-				colorize_scheduled = true
-				vim.schedule(colorize_bold_only)
-			end
-		end
-	end
-	local function strip_bold(name, hl)
-		if type(hl) ~= "table" or bold_allowed[name] then
-			return hl
-		end
-		local cterm = type(hl.cterm) == "table" and hl.cterm or nil
-		if not (hl.bold or (cterm and cterm.bold)) then
-			return hl
-		end
-		hl = vim.deepcopy(hl)
-		hl.bold = nil
-		if cterm then
-			hl.cterm = vim.deepcopy(cterm)
-			hl.cterm.bold = nil
-			if vim.tbl_isempty(hl.cterm) then
-				hl.cterm = nil
-			end
-		end
-		local syntax_color = bold_syntax_colors[name]
-		if syntax_color then
-			local colors = G.everforest_colors or everforest[vim.o.background] or everforest.dark
-			local color = colors and colors[syntax_color]
-			local fg = color and vim.api.nvim_get_color_by_name(color)
-			if fg and fg ~= -1 then
-				hl.fg = fg
-			end
-		end
-		mark_bold_only(name, hl)
-		return hl
-	end
-	local function sanitize_bold_highlights()
-		if sanitizing_bold then
-			return
-		end
-		sanitizing_bold = true
-		local groups = vim.api.nvim_get_hl(0, {})
-		for name in pairs(groups) do
-			if not bold_allowed[name] then
-				local direct = vim.api.nvim_get_hl(0, { name = name })
-				if not direct.link and (direct.bold or (direct.cterm and direct.cterm.bold)) then
-					set_hl(0, name, strip_bold(name, direct))
-				end
-			end
-		end
-		for name in pairs(groups) do
-			if not bold_allowed[name] then
-				local direct = vim.api.nvim_get_hl(0, { name = name })
-				if direct.link then
-					local effective = vim.api.nvim_get_hl(0, { name = name, link = false })
-					if effective.bold or (effective.cterm and effective.cterm.bold) then
-						effective.link = nil
-						set_hl(0, name, strip_bold(name, effective))
-					end
-				end
-			end
-		end
-		sanitizing_bold = false
-	end
-	rawset(vim.api, "nvim_set_hl", function(ns_id, name, hl)
-		if ns_id ~= 0 or sanitizing_bold or type(hl) ~= "table" then
-			return set_hl(ns_id, name, hl)
-		end
-		if
-			hl.link
-			and not bold_allowed[name]
-			and bold_allowed[hl.link]
-			and not (hl.bold or (hl.cterm and hl.cterm.bold))
-		then
-			local effective = vim.api.nvim_get_hl(0, { name = hl.link, link = false })
-			if effective.bold or (effective.cterm and effective.cterm.bold) then
-				hl = vim.deepcopy(effective)
-				hl.link = nil
-			end
-		end
-		return set_hl(ns_id, name, strip_bold(name, hl))
-	end)
-	vim.api.nvim_create_autocmd({ "ColorScheme", "VimEnter" }, {
-		callback = function()
-			sanitize_bold_highlights()
-		end,
-	})
 	local function apply_everforest_mini()
 		G.everforest_background = vim.o.background
 		local colors = everforest[vim.o.background] or everforest.dark
 		G.everforest_colors = colors
 		local hues = require("mini.hues")
 		vim.g.colors_name = nil
-		hues.apply_palette(colors, { default = true })
+		hues.apply_palette(colors, {
+			default = false,
+			["nvim-mini/mini.nvim"] = true,
+			["MeanderingProgrammer/render-markdown.nvim"] = true,
+		})
 		vim.g.colors_name = "everforest-mini"
-		sanitize_bold_highlights()
+		apply_manual_highlights()
 	end
 	apply_everforest_mini()
 	local augroup = vim.api.nvim_create_augroup("EverforestMini", { clear = true })
@@ -869,29 +699,6 @@ MiniMisc.safely("now", function()
 		vim.o.background = vim.o.background == "dark" and "light" or "dark"
 		reapply_if_needed()
 	end, { desc = "Toggle Everforest medium dark/light", force = true })
-	vim.g.rainbow_delimiters = {
-		strategy = {
-			[""] = "rainbow-delimiters.strategy.global",
-			vim = "rainbow-delimiters.strategy.local",
-		},
-		query = {
-			[""] = "rainbow-delimiters",
-			lua = "rainbow-blocks",
-		},
-		priority = {
-			[""] = 110,
-			lua = 210,
-		},
-		highlight = {
-			"RainbowDelimiterRed",
-			"RainbowDelimiterYellow",
-			"RainbowDelimiterBlue",
-			"RainbowDelimiterOrange",
-			"RainbowDelimiterGreen",
-			"RainbowDelimiterViolet",
-			"RainbowDelimiterCyan",
-		},
-	}
 	vim.api.nvim_create_autocmd("PackChanged", {
 		callback = function(ev)
 			if ev.data.spec.name == "nvim-treesitter" and ev.data.kind == "update" then
@@ -924,20 +731,9 @@ MiniMisc.safely("now", function()
 		"https://github.com/Wansmer/symbol-usage.nvim",
 		"https://github.com/romus204/go-tagger.nvim",
 		"https://github.com/stevearc/quicker.nvim",
-		"https://gitlab.com/HiPhish/rainbow-delimiters.nvim",
 		"https://github.com/nvimdev/visualizer.nvim",
 		"https://github.com/231tr0n/leetcode-ui.nvim",
 	})
-	vim.treesitter.query.set(
-		"vim",
-		"rainbow-delimiters",
-		table.concat({
-			[[(list "[" @delimiter "]" @delimiter) @container]],
-			[[(dictionary "{" @delimiter (dictionary_entry ":" @delimiter)? "}" @delimiter) @container]],
-			[[(call_expression "(" @delimiter ")" @delimiter) @container]],
-			[[(parenthesized_expression "(" @delimiter ")" @delimiter) @container]],
-		}, "\n")
-	)
 	require("nvim-treesitter").install({
 		"astro",
 		"bash",
@@ -1076,6 +872,15 @@ MiniMisc.safely("now", function()
 		browser = "auto",
 		notifications = true,
 		show_hints = false,
+		editor = {
+			tabstop = 2,
+			shiftwidth = 2,
+			softtabstop = 0,
+			expandtab = false,
+			number = true,
+			relativenumber = false,
+			wrap = false,
+		},
 		formatter = function(text, filetype)
 			if filetype ~= "markdown" and filetype ~= "html" then
 				return nil
@@ -1195,15 +1000,12 @@ MiniMisc.safely("now", function()
 	end
 	local opencode_session_id = ("ses_%x%x"):format(vim.fn.getpid(), os.time())
 	require("minuet").setup({
-		virtualtext = {
-			auto_trigger_ft = { "*" },
-			keymap = {
-				accept = "<A-a>",
-				accept_line = "<A-A>",
-				accept_n_lines = "<A-z>",
-				prev = "<A-[>",
-				next = "<A-]>",
-				dismiss = "<A-e>",
+		request_timeout = 6,
+		lsp = {
+			enabled_ft = { "*" },
+			completion = {
+				enable = true,
+				adjust_indentation = true,
 			},
 		},
 		provider = "openai_compatible",
@@ -1364,8 +1166,362 @@ MiniMisc.safely("now", function()
 	local function opencode_line()
 		return opencode.operator() .. "_"
 	end
+
+	local function git_root()
+		return vim.fs.root(0, ".git") or vim.fn.getcwd()
+	end
+	local function git_run(args, opts)
+		opts = opts or {}
+		local root = git_root()
+		local cmd = { "git", "-C", root }
+		vim.list_extend(cmd, args)
+		local result = vim.system(cmd, { text = true, cwd = root }):wait()
+		if result.code ~= 0 and not opts.quiet then
+			local msg = (result.stderr and result.stderr ~= "" and result.stderr)
+				or result.stdout
+				or "git command failed"
+			vim.notify("git " .. table.concat(args, " ") .. "\n" .. msg, vim.log.levels.ERROR)
+		end
+		return result
+	end
+	local function git_cmd(args)
+		local parts = {}
+		for _, arg in ipairs(args) do
+			table.insert(parts, vim.fn.fnameescape(arg))
+		end
+		vim.cmd("Git " .. table.concat(parts, " "))
+	end
+	local function git_graph()
+		local format = "\\%h\\%x09\\%ad\\%x09\\%an\\%d\\%n\\%s"
+		vim.cmd("Git log --all --graph --decorate --pretty=format:" .. format .. " --abbrev-commit --date=short")
+	end
+	local function git_status()
+		vim.cmd("Git status --short --branch")
+	end
+	local function git_diff()
+		vim.cmd("Git diff")
+	end
+	local function git_stage_all()
+		git_cmd({ "add", "-A" })
+	end
+	local function git_unstage_all()
+		git_cmd({ "restore", "--staged", "." })
+	end
+	local function git_commit()
+		git_cmd({ "commit" })
+	end
+	local function git_branch_picker()
+		local result = git_run(
+			{ "branch", "--all", "--sort=-committerdate", "--format=%(refname:short)" },
+			{ quiet = true }
+		)
+		local branches = vim.split(vim.trim(result.stdout or ""), "\n", { plain = true, trimempty = true })
+		if #branches == 0 then
+			vim.notify("No branches found", vim.log.levels.WARN)
+			return
+		end
+		vim.ui.select(branches, { prompt = "Checkout branch:" }, function(choice)
+			if choice and choice ~= "" then
+				git_cmd({ "checkout", choice })
+			end
+		end)
+	end
+	local function git_new_branch()
+		vim.ui.input({ prompt = "New branch name: " }, function(input)
+			if input and input ~= "" then
+				git_cmd({ "switch", "-c", input })
+			end
+		end)
+	end
+	local function git_fetch()
+		git_cmd({ "fetch", "--prune" })
+	end
+	local function git_pull()
+		git_cmd({ "pull" })
+	end
+	local function git_push()
+		git_cmd({ "push" })
+	end
+	local function git_merge()
+		vim.ui.input({ prompt = "Merge branch/commit: " }, function(input)
+			if input and input ~= "" then
+				git_cmd({ "merge", input })
+			end
+		end)
+	end
+	local function git_rebase_menu()
+		local choices = { "Continue", "Skip", "Abort", "Rebase onto...", "Interactive rebase onto..." }
+		vim.ui.select(choices, { prompt = "Git rebase:" }, function(choice)
+			if not choice then
+				return
+			end
+			if choice == "Continue" then
+				git_cmd({ "rebase", "--continue" })
+			elseif choice == "Skip" then
+				git_cmd({ "rebase", "--skip" })
+			elseif choice == "Abort" then
+				git_cmd({ "rebase", "--abort" })
+			elseif choice == "Rebase onto..." then
+				vim.ui.input({ prompt = "Rebase onto (branch/commit): ", default = "main" }, function(ref)
+					if ref and ref ~= "" then
+						git_cmd({ "rebase", ref })
+					end
+				end)
+			elseif choice == "Interactive rebase onto..." then
+				vim.ui.input({ prompt = "Interactive rebase onto: ", default = "main" }, function(ref)
+					if ref and ref ~= "" then
+						git_cmd({ "rebase", "-i", ref })
+					end
+				end)
+			end
+		end)
+	end
+	local merge_diff_id = 0
+	local function git_show_stage(file, stage)
+		local result = git_run({ "show", (":%d:%s"):format(stage, file) }, { quiet = true })
+		if result.code ~= 0 or not result.stdout or result.stdout == "" then
+			return {}
+		end
+		local lines = vim.split(result.stdout, "\n", { plain = true })
+		if lines[#lines] == "" then
+			table.remove(lines)
+		end
+		return lines
+	end
+	local function git_stage_buffer(name, relpath, lines, filetype)
+		local buf = vim.api.nvim_create_buf(false, false)
+		vim.bo[buf].buftype = "nofile"
+		vim.bo[buf].bufhidden = "wipe"
+		vim.bo[buf].swapfile = false
+		vim.api.nvim_buf_set_name(buf, ("git-merge://%s/%s/%d"):format(name, relpath, merge_diff_id))
+		vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+		if filetype and filetype ~= "" then
+			vim.bo[buf].filetype = filetype
+		end
+		vim.bo[buf].modifiable = false
+		vim.bo[buf].readonly = true
+		return buf
+	end
+	local function git_open_conflict_diff(file, root)
+		merge_diff_id = merge_diff_id + 1
+		local abs_path = root .. "/" .. file
+		local filetype = vim.filetype.match({ filename = abs_path }) or ""
+		local local_buf = git_stage_buffer("LOCAL", file, git_show_stage(file, 2), filetype)
+		local base_buf = git_stage_buffer("BASE", file, git_show_stage(file, 1), filetype)
+		local remote_buf = git_stage_buffer("REMOTE", file, git_show_stage(file, 3), filetype)
+		vim.cmd("tabnew " .. vim.fn.fnameescape(abs_path))
+		local merged_win = vim.api.nvim_get_current_win()
+		local merged_buf = vim.api.nvim_get_current_buf()
+		vim.b[merged_buf].git_merge_stage_bufs = {
+			LOCAL = { buf = local_buf, name = vim.api.nvim_buf_get_name(local_buf) },
+			BASE = { buf = base_buf, name = vim.api.nvim_buf_get_name(base_buf) },
+			REMOTE = { buf = remote_buf, name = vim.api.nvim_buf_get_name(remote_buf) },
+		}
+		local function open_stage(buf, split_cmd)
+			vim.cmd(split_cmd)
+			local win = vim.api.nvim_get_current_win()
+			vim.api.nvim_win_set_buf(win, buf)
+			return win
+		end
+		open_stage(local_buf, "aboveleft split")
+		open_stage(base_buf, "rightbelow vsplit")
+		open_stage(remote_buf, "rightbelow vsplit")
+		vim.api.nvim_set_current_win(merged_win)
+		vim.cmd("windo diffthis")
+		vim.notify(
+			"Merge diff: <leader>g1 ours, <leader>g2 theirs, <leader>g3 base, "
+				.. "<leader>g[/g] jump. Save MERGED, then stage.",
+			vim.log.levels.INFO
+		)
+	end
+	local function git_open_conflicts()
+		local root = git_root()
+		local result = git_run({ "diff", "--name-only", "--diff-filter=U", "-z", "--no-color" }, { quiet = true })
+		local files = vim.split(result.stdout or "", "\0", { plain = true, trimempty = true })
+		if #files == 0 then
+			vim.notify("No merge conflicts", vim.log.levels.INFO)
+			return
+		end
+		if #files == 1 then
+			git_open_conflict_diff(files[1], root)
+			return
+		end
+		vim.ui.select(files, { prompt = "Resolve conflicted file:" }, function(choice)
+			if choice then
+				git_open_conflict_diff(choice, root)
+			end
+		end)
+	end
+	local function git_conflict_block_at_cursor()
+		local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+		local cursor = vim.api.nvim_win_get_cursor(0)[1]
+		local start
+		for index, line in ipairs(lines) do
+			if line:match("^<<<<<<<") then
+				start = index
+			elseif start and line:match("^>>>>>>>") then
+				if cursor >= start and cursor <= index then
+					return start, index
+				end
+				start = nil
+			end
+		end
+	end
+	local function git_diffget(name)
+		local stages = vim.b.git_merge_stage_bufs
+		local stage = stages and stages[name]
+		local buf = stage and stage.buf
+		local valid = buf and vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) == stage.name
+		if not (vim.wo.diff and valid) then
+			vim.notify("Open a conflict with <leader>gm to resolve it in diff mode", vim.log.levels.INFO)
+			return
+		end
+		local start, finish
+		if vim.fn.mode():match("[vV\22]") then
+			local a, b = vim.fn.line("v"), vim.fn.line(".")
+			start, finish = math.min(a, b), math.max(a, b)
+			vim.cmd("normal! \27")
+		else
+			start, finish = git_conflict_block_at_cursor()
+		end
+		if not start then
+			vim.notify("No conflict markers at cursor; select lines or use :diffget", vim.log.levels.WARN)
+			return
+		end
+		local ok, err = pcall(function()
+			vim.cmd(("%d,%ddiffget %d"):format(start, finish, buf))
+		end)
+		if not ok then
+			vim.notify(tostring(err), vim.log.levels.WARN)
+		end
+	end
+	local function git_worktrees()
+		local root = git_root()
+		local result = git_run({ "worktree", "list", "--porcelain" }, { quiet = true })
+		local worktrees = {}
+		local current = {}
+		for line in ((result.stdout or "") .. "\n"):gmatch("(.-)\n") do
+			if line == "" then
+				if current.path then
+					table.insert(worktrees, current)
+				end
+				current = {}
+			else
+				local key, value = line:match("^(%S+)%s*(.*)$")
+				if key == "worktree" then
+					current.path = value
+				elseif key == "branch" then
+					current.branch = value:gsub("^refs/heads/", "")
+				elseif key == "HEAD" then
+					current.head = value
+				end
+			end
+		end
+		local choices = {
+			{ action = "add", label = "+ Add worktree..." },
+			{ action = "remove", label = "- Remove worktree..." },
+			{ action = "prune", label = "Prune stale worktrees" },
+		}
+		for _, wt in ipairs(worktrees) do
+			local suffix = wt.branch and (" [" .. wt.branch .. "]") or ""
+			table.insert(choices, { action = "open", label = "Open " .. wt.path .. suffix, wt = wt })
+		end
+		vim.ui.select(choices, {
+			prompt = "Git worktrees:",
+			format_item = function(item)
+				return item.label
+			end,
+		}, function(choice)
+			if not choice then
+				return
+			end
+			if choice.action == "open" then
+				vim.cmd("tabnew")
+				vim.cmd("tcd " .. vim.fn.fnameescape(choice.wt.path))
+				require("mini.files").open(choice.wt.path)
+			elseif choice.action == "add" then
+				vim.ui.input({ prompt = "Worktree path: " }, function(path)
+					if not path or path == "" then
+						return
+					end
+					vim.ui.select({ "New branch", "Existing branch" }, { prompt = "Worktree branch:" }, function(kind)
+						if kind == "New branch" then
+							vim.ui.input({ prompt = "New branch name: " }, function(branch)
+								if branch and branch ~= "" then
+									git_cmd({ "worktree", "add", "-b", branch, path })
+								end
+							end)
+						elseif kind == "Existing branch" then
+							vim.ui.input({ prompt = "Existing branch: " }, function(branch)
+								if branch and branch ~= "" then
+									git_cmd({ "worktree", "add", path, branch })
+								end
+							end)
+						end
+					end)
+				end)
+			elseif choice.action == "remove" then
+				local removable = {}
+				for _, wt in ipairs(worktrees) do
+					if wt.path ~= root and not wt.path:find("/%.git$") then
+						table.insert(removable, wt)
+					end
+				end
+				if #removable == 0 then
+					vim.notify("No removable worktrees", vim.log.levels.INFO)
+					return
+				end
+				vim.ui.select(removable, {
+					prompt = "Remove worktree:",
+					format_item = function(wt)
+						return wt.path .. (wt.branch and (" [" .. wt.branch .. "]") or "")
+					end,
+				}, function(wt)
+					if wt then
+						git_cmd({ "worktree", "remove", wt.path })
+					end
+				end)
+			elseif choice.action == "prune" then
+				git_cmd({ "worktree", "prune" })
+			end
+		end)
+	end
+	local function git_command()
+		vim.ui.input({ prompt = "Git " }, function(input)
+			if input and input ~= "" then
+				vim.cmd("Git " .. input)
+			end
+		end)
+	end
 	Map({ "n" }, "<leader>aa", opencode_mention_file, "Mention file to OpenCode")
 	Map({ "n", "x" }, "<leader>ao", opencode_range, "Mention range to OpenCode", { expr = true })
+	Nmap("<leader>gg", git_graph, "Git graph")
+	Nmap("<leader>gs", git_status, "Git status")
+	Nmap("<leader>gd", git_diff, "Git diff")
+	Nmap("<leader>ga", git_stage_all, "Stage all")
+	Nmap("<leader>gu", git_unstage_all, "Unstage all")
+	Nmap("<leader>gc", git_commit, "Commit")
+	Nmap("<leader>gb", git_branch_picker, "Checkout branch")
+	Nmap("<leader>gn", git_new_branch, "New branch")
+	Nmap("<leader>gf", git_fetch, "Fetch")
+	Nmap("<leader>gl", git_pull, "Pull")
+	Nmap("<leader>gp", git_push, "Push")
+	Nmap("<leader>gM", git_merge, "Merge")
+	Nmap("<leader>gR", git_rebase_menu, "Rebase menu")
+	Nmap("<leader>gm", git_open_conflicts, "Resolve conflict (3-way diff)")
+	Map({ "n", "x" }, "<leader>g1", function()
+		git_diffget("LOCAL")
+	end, "Take ours (LOCAL)")
+	Map({ "n", "x" }, "<leader>g2", function()
+		git_diffget("REMOTE")
+	end, "Take theirs (REMOTE)")
+	Map({ "n", "x" }, "<leader>g3", function()
+		git_diffget("BASE")
+	end, "Take base (BASE)")
+	Nmap("<leader>g[", "[c", "Previous conflict/change")
+	Nmap("<leader>g]", "]c", "Next conflict/change")
+	Nmap("<leader>gw", git_worktrees, "Worktrees")
+	Nmap("<leader>g:", git_command, "Git command")
 	Map({ "n", "x" }, "<leader>cc", make_case("camel"), "Convert to camelCase")
 	Map({ "n", "x" }, "<leader>ck", make_case("kebab"), "Convert to kebab-case")
 	Map({ "n", "x" }, "<leader>cn", make_ai_jump("next"), "Next case word")
@@ -1397,6 +1553,7 @@ MiniMisc.safely("now", function()
 	Nmap("<leader>L[", "<cmd>LeetCode question case prev<CR>", "LeetCode previous testcase")
 	Nmap("<leader>L]", "<cmd>LeetCode question case next<CR>", "LeetCode next testcase")
 	Nmap("<leader>La", ":lua vim.api.nvim_input(':LeetCode question case add ')<CR>", "LeetCode add testcase")
+	Nmap("<leader>Lb", "<cmd>LeetCode question case add-failed<CR>", "LeetCode add failed testcase")
 	Nmap("<leader>Lc", "<cmd>LeetCode question close<CR>", "LeetCode close")
 	Nmap("<leader>Ld", "<cmd>LeetCode daily<CR>", "LeetCode daily")
 	Nmap("<leader>Le", ":lua vim.api.nvim_input(':LeetCode question case edit ')<CR>", "LeetCode edit testcase")

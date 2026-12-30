@@ -456,9 +456,6 @@ if has('nvim')
   inoremap <silent> [<CR> [<CR>]<Esc>O<Tab>
   " [ - [\n\t|\n]
 
-  " Plugin config
-  let g:rainbow_active = 1
-
   " Plugins
   call plug#begin()
     Plug 'prabirshrestha/vim-lsp'
@@ -476,7 +473,6 @@ if has('nvim')
     Plug 'tpope/vim-surround'
     Plug 'tpope/vim-commentary'
     Plug 'LunarWatcher/auto-pairs'
-    Plug 'luochen1990/rainbow'
     " Plug 'puremourning/vimspector'
   call plug#end()
   filetype indent off
